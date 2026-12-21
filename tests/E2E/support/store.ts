@@ -47,8 +47,16 @@ export async function agreeToTheTerms( page: Page ): Promise< void > {
 	await page.getByRole( 'checkbox', { name: /^I agree to the terms and privacy policy/ } ).check();
 }
 
+async function waitForTheCartToSettle( page: Page ): Promise< void > {
+	await page.waitForFunction( () => {
+		const { select } = ( window as any ).wp.data;
+		return ! select( 'wc/store/checkout' ).isCalculating() && ! select( 'wc/store/cart' ).isCustomerDataUpdating();
+	} );
+}
+
 export async function placeTheOrder( page: Page ): Promise< number > {
 	await agreeToTheTerms( page );
+	await waitForTheCartToSettle( page );
 	await page.getByRole( 'button', { name: 'Sign up now' } ).click();
 	await expect( page ).toHaveURL( /\/checkout\/order-received\/\d+\//, { timeout: 90_000 } );
 	return Number( page.url().match( /order-received\/(\d+)\// )![ 1 ] );
