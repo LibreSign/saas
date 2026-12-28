@@ -24,7 +24,7 @@ test.describe( 'Keeping the plan over time', () => {
 		await nextcloud.expectToLogIn( browser, customer.email, customer.password );
 	} );
 
-	test( 'a customer who cancels loses the workspace and gets it back by signing up again', async ( { browser, page } ) => {
+	test( 'a customer who cancels keeps the workspace until the paid period ends and gets it back by signing up again', async ( { browser, page } ) => {
 		const { customer, subscriptionId } = await aSubscriber( page, 'Karina' );
 
 		await logInToTheStore( page, customer.email, customer.password );
@@ -34,7 +34,7 @@ test.describe( 'Keeping the plan over time', () => {
 		await expect( page.getByText( 'Your subscription has been cancelled.' ) ).toBeVisible();
 
 		expect( subscriptionStatus( subscriptionId ) ).toBe( 'pending-cancel' );
-		await nextcloud.expectAccountDisabled( browser, customer.email, customer.password );
+		await nextcloud.expectToLogIn( browser, customer.email, customer.password );
 
 		runScheduledSubscriptionAction( 'woocommerce_scheduled_subscription_end_of_prepaid_term', subscriptionId );
 
@@ -47,5 +47,24 @@ test.describe( 'Keeping the plan over time', () => {
 
 		await nextcloud.expectToLogIn( browser, customer.email, customer.password );
 		expect( await nextcloud.account( customer.email ) ).toMatchObject( { enabled: true, groups: [ customer.email ] } );
+	} );
+
+	test( 'a customer who cancels and signs up for another plan keeps the workspace when the old plan ends', async ( { browser, page } ) => {
+		const { customer, subscriptionId } = await aSubscriber( page, 'Livia' );
+
+		await logInToTheStore( page, customer.email, customer.password );
+		await page.goto( `/account/view-subscription/${ subscriptionId }/` );
+		await page.getByRole( 'button', { name: 'Cancel', exact: true } ).click();
+		await page.getByRole( 'link', { name: 'Yes, cancel subscription' } ).click();
+		await expect( page.getByText( 'Your subscription has been cancelled.' ) ).toBeVisible();
+
+		await chooseThePlan( page, 'Enterprise', 'Monthly' );
+		await page.goto( `${ STORE_URL }/checkout/` );
+		await placeTheOrder( page );
+
+		runScheduledSubscriptionAction( 'woocommerce_scheduled_subscription_end_of_prepaid_term', subscriptionId );
+
+		expect( subscriptionStatus( subscriptionId ) ).toBe( 'cancelled' );
+		await nextcloud.expectToLogIn( browser, customer.email, customer.password );
 	} );
 } );
